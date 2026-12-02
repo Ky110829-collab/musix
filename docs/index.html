@@ -127,6 +127,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC"
 .bottom .b.active svg{transform:translateY(-2px) scale(1.08);filter:drop-shadow(0 3px 8px rgba(124,140,255,.5))}
 /* 全屏播放页 */
 .full{position:absolute;inset:0;z-index:20;display:none;flex-direction:column;padding:calc(var(--st) + 14px) 24px calc(var(--sb) + 26px);background:linear-gradient(180deg,rgba(20,20,40,.6),var(--bg2) 60%);overflow:hidden}
+/* 播放页背景图：当前歌曲封面铺满整屏 + 高斯模糊 + 暗化蒙版（官方"播放页背景图"） */
+.fbg{position:absolute;inset:0;z-index:0;overflow:hidden}
+.fbg img{width:100%;height:100%;object-fit:cover;transform:scale(1.25);filter:blur(38px) brightness(.5) saturate(1.4);-webkit-backdrop-filter:blur(38px)}
+.full>.ftop,.full>.fcover-wrap,.full>.fmid{position:relative;z-index:2}
+.full::before{z-index:1}
 .full::before{content:'';position:absolute;inset:-15%;background-image:var(--pat,none);background-repeat:repeat;background-size:var(--psz,320px) auto;opacity:calc(var(--patop,.5)*.55);mix-blend-mode:screen;pointer-events:none;animation:patFloat var(--patdur,0s) ease-in-out infinite alternate;z-index:-1}
 .full.show{display:flex;animation:fade .3s}
 @keyframes fade{from{opacity:0}to{opacity:1}}
@@ -335,6 +340,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC"
 
   <!-- 全屏播放页 -->
   <div class="full" id="full">
+    <div class="fbg"><img id="fullBg" alt=""></div>
     <div class="ftop"><div class="ib" id="fullDown">⌄</div><div class="tt" id="fullFrom">正在播放</div><div class="ib" id="fFav">♡</div></div>
     <div class="fcover-wrap" id="fcoverWrap"><img class="fcover" id="fullCover" alt=""><div class="vinyl-hole"></div></div>
     <div class="fmid">
@@ -378,12 +384,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC"
 <audio id="audio" preload="metadata"></audio>
 <script>
 /* ===== 基础 ===== */
-/* ===== 架构（静态文件与云函数分离）=====
-   - 网易云: 浏览器直连 gdstudio（中国IP可直连，无需代理）
-   - B站/音频: 走云函数（需Wbi签名+CORS，纯浏览器做不到）
-   云函数当前部署在 Netlify；若以后迁到别的平台，只改下面 FN_BASE 一行。 */
-const FN_BASE='https://neriplayer-1202.netlify.app';
-const API='https://music-api.gdstudio.xyz/api.php', AUDIO=FN_BASE+'/audio', BILI=FN_BASE+'/bili', audio=document.getElementById('audio');
+const API='https://music-api.gdstudio.xyz/api.php', AUDIO='/audio', BILI='/bili', audio=document.getElementById('audio');
 // ===== B站登录态（扫码后存本地，发请求带Cookie）=====
 const BILI_COOKIE_KEY='bili_cookie';
 let biliCookie=localStorage.getItem(BILI_COOKIE_KEY)||'';
@@ -467,11 +468,12 @@ const coverCache={};
 function loadCover(imgEl,s){
   if(!imgEl||!s)return;
   const src=s.source||'netease';
-  if(src==='bili'){if(s.pic_id)imgEl.src=s.pic_id;return;}
+  const bg=$('fullBg');
+  if(src==='bili'){if(s.pic_id){imgEl.src=s.pic_id;if(bg)bg.src=s.pic_id;}return;}
   const pid=s.pic_id||s.id;const key='ne:'+pid;
-  if(coverCache[key]){imgEl.src=coverCache[key];return;}
+  if(coverCache[key]){imgEl.src=coverCache[key];if(bg)bg.src=coverCache[key];return;}
   fetch(`${API}?types=pic&source=netease&id=${pid}`).then(r=>r.json()).then(d=>{
-    if(d&&d.url){coverCache[key]=d.url;if(imgEl.isConnected)imgEl.src=d.url;}
+    if(d&&d.url){coverCache[key]=d.url;if(imgEl.isConnected)imgEl.src=d.url;if(bg&&bg.isConnected)bg.src=d.url;}
   }).catch(()=>{});
 }
 function songHtml(s,i){return `<div class="song ${i===cur?'playing':''}" data-i="${i}">
